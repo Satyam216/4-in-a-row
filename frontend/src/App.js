@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import './App.css';
 
 const WS_URL = process.env.REACT_APP_WS_URL || 'ws://localhost:8080/ws';
@@ -12,13 +12,24 @@ function App() {
   const [connected, setConnected] = useState(false);
   const [leaderboard, setLeaderboard] = useState([]);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const wsRef = useRef(null);
 
   const connectWebSocket = useCallback(() => {
     const socket = new WebSocket(WS_URL);
+    wsRef.current = socket;
 
     socket.onopen = () => {
       console.log('WebSocket connected');
       setConnected(true);
+      setWs(socket);
+      
+      // Send join message after connection is established
+      if (username) {
+        socket.send(JSON.stringify({
+          type: 'join',
+          payload: { username }
+        }));
+      }
     };
 
     socket.onmessage = (event) => {
@@ -38,30 +49,21 @@ function App() {
     socket.onclose = () => {
       console.log('WebSocket disconnected');
       setConnected(false);
-      setTimeout(() => {
-        if (username) {
-          connectWebSocket();
-        }
-      }, 3000);
+      setWs(null);
+      wsRef.current = null;
     };
-
-    setWs(socket);
   }, [username]);
 
   const handleMessage = (data) => {
+    console.log('Received message:', data);
     switch (data.type) {
       case 'waiting':
         setMessage('Waiting for opponent...');
         break;
       case 'game_start':
-        setGameState(data.payload);
-        setMessage('Game started!');
-        break;
       case 'game_state':
         setGameState(data.payload);
-        if (data.payload.message) {
-          setMessage(data.payload.message);
-        }
+        setMessage(data.payload.message || 'Game started!');
         break;
       case 'move_result':
         setGameState(data.payload);
@@ -75,7 +77,7 @@ function App() {
         fetchLeaderboard();
         break;
       case 'error':
-        setMessage(data.payload.message || 'An error occurred');
+        setMessage(data.payload?.message || 'An error occurred');
         break;
       default:
         console.log('Unknown message type:', data.type);
@@ -90,23 +92,20 @@ function App() {
     connectWebSocket();
   };
 
-  useEffect(() => {
-    if (ws && connected && username) {
-      ws.send(JSON.stringify({
-        type: 'join',
-        payload: { username }
-      }));
-    }
-  }, [ws, connected, username]);
-
   const makeMove = (col) => {
     if (!ws || !gameState || gameState.status !== 'in_progress') {
       return;
     }
-    ws.send(JSON.stringify({
-      type: 'move',
-      payload: { column: col }
-    }));
+
+    // Check if WebSocket is open before sending
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({
+        type: 'move',
+        payload: { column: col }
+      }));
+    } else {
+      setMessage('Connection lost. Please refresh.');
+    }
   };
 
   const fetchLeaderboard = async () => {
