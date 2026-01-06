@@ -4,7 +4,8 @@ Backend Engineering - A real-time multiplayer Connect Four game.
 
 ## 🚀 Live Demo
 
-[Add deployment link here]
+frontend url : https://4-in-a-row-murex.vercel.app/
+backend url : https://four-in-a-row-avgz.onrender.com
 
 ## ✨ Features
 
